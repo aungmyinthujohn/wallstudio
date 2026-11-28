@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Liquid Ether — Interactive Wallpaper</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ── MINIMAL MONOTONE UI ── */
+  #ui-toggle {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    width: 34px;
+    height: 34px;
+    background: #0d0d0d;
+    border: 1px solid #262626;
+    color: #e5e5e5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 100;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.2s ease;
+  }
+
+  #ui-toggle:hover {
+    background: #171717;
+    border-color: #404040;
+  }
+
+  #ui-toggle.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #ui-panel {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    width: 248px;
+    background: rgba(10, 10, 10, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid #242424;
+    color: #f5f5f5;
+    z-index: 101;
+    transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  #ui-panel.closed {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-6px);
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid #1e1e1e;
+  }
+
+  .panel-title {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #a3a3a3;
+  }
+
+  #ui-close {
+    background: transparent;
+    border: none;
+    color: #737373;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+
+  #ui-close:hover {
+    color: #ffffff;
+  }
+
+  .panel-body {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .control-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .control-label {
+    font-size: 11px;
+    font-weight: 400;
+    color: #d4d4d4;
+  }
+
+  .control-value {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: #737373;
+  }
+
+  /* Custom Smooth Slider */
+  .slider-wrap {
+    position: relative;
+    height: 18px;
+    display: flex;
+    align-items: center;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 2px;
+    background: #262626;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 10px;
+    height: 10px;
+    background: #ffffff;
+    border: none;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.25);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    background: #ffffff;
+    border: none;
+    border-radius: 0;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+
+  /* Color Swatches + Picker */
+  .color-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .color-slot {
+    position: relative;
+    height: 26px;
+    border: 1px solid #2a2a2a;
+    cursor: pointer;
+    overflow: hidden;
+    transition: border-color 0.15s ease;
+  }
+
+  .color-slot:hover {
+    border-color: #666666;
+  }
+
+  .color-slot input[type="color"] {
+    position: absolute;
+    inset: -6px;
+    width: calc(100% + 12px);
+    height: calc(100% + 12px);
+    border: none;
+    background: none;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  /* Presets */
+  .preset-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  .preset-btn {
+    flex: 1;
+    height: 22px;
+    background: #141414;
+    border: 1px solid #242424;
+    color: #a3a3a3;
+    font-family: inherit;
+    font-size: 10px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .preset-btn:hover {
+    background: #1f1f1f;
+    color: #ffffff;
+    border-color: #3a3a3a;
+  }
+</style>
+</head>
+<body>
+
+<!-- Toggle Button (shown when panel is closed) -->
+<button id="ui-toggle" class="hidden" title="Open Controls" aria-label="Open Controls">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+    <line x1="4" y1="7" x2="20" y2="7"></line>
+    <line x1="4" y1="12" x2="20" y2="12"></line>
+    <line x1="4" y1="17" x2="20" y2="17"></line>
+  </svg>
+</button>
+
+<!-- Control Panel -->
+<div id="ui-panel">
+  <div class="panel-header">
+    <span class="panel-title">Liquid Ether</span>
+    <button id="ui-close" title="Close Controls" aria-label="Close Controls">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+
+  <div class="panel-body">
+    <!-- Fluid Palette -->
+    <div class="control-group">
+      <div class="control-label-row">
+        <span class="control-label">Fluid Palette</span>
+      </div>
+      <div class="color-row">
+        <div class="color-slot" id="slot-0" style="background:#e6320f">
+          <input type="color" id="color-0" value="#e6320f" aria-label="Primary Color">
+        </div>
+        <div class="color-slot" id="slot-1" style="background:#e6320f">
+          <input type="color" id="color-1" value="#e6320f" aria-label="Secondary Color">
+        </div>
+        <div class="color-slot" id="slot-2" style="background:#ff2d00">
+          <input type="color" id="color-2" value="#ff2d00" aria-label="Highlight Color">
+        </div>
+      </div>
+      <div class="preset-row">
+        <button class="preset-btn" data-colors="#e6320f,#e6320f,#ff2d00">Crimson</button>
+        <button class="preset-btn" data-colors="#0066ff,#00c2ff,#e0f7ff">Cobalt</button>
+        <button class="preset-btn" data-colors="#6e00ff,#c800ff,#ff4dff">Ultraviolet</button>
+        <button class="preset-btn" data-colors="#525252,#a3a3a3,#ffffff">Mono</button>
+      </div>
+    </div>
+
+    <!-- Smooth Speed Slider -->
+    <div class="control-group">
+      <div class="control-label-row">
+        <span class="control-label">Flow Speed</span>
+        <span class="control-value" id="speed-val">1.00×</span>
+      </div>
+      <div class="slider-wrap">
+        <input type="range" id="speed-slider" min="0.1" max="2.5" step="0.01" value="1.0">
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════════════════
+   Liquid Ether — 2D Navier-Stokes fluid simulation
+   ═══════════════════════════════════════════════════════════════════ */
+
+(function () {
+  'use strict';
+
+  // ── CONFIG ──────────────────────────────────────────────────────
+  const BASE_DT = 0.014;
+  const BASE_AUTO_SPEED = 0.25;
+
+  const CFG = {
+    resolution:       0.45,
+    mouseForce:       20,
+    cursorSize:       160,
+    viscous:          30,
+    isViscous:        true,
+    isBounce:         true,
+    dt:               BASE_DT,
+    BFECC:            true,
+    iterationsViscous: 24,
+    iterationsPoisson: 12,
+    colors:           ['#e6320f', '#e6320f', '#ff2d00'],
+    bgColor:          [0, 0, 0, 1],
+    autoDemo:         true,
+    autoSpeed:        BASE_AUTO_SPEED,
+    autoIntensity:    1.5,
+    autoResumeDelay:  500,
+    autoRampDuration: 0.5,
+    takeoverDuration: 0.25,
+  };
+
+  // Smooth interpolation state for speed slider
+  const speedState = {
+    target: 1.0,
+    current: 1.0,
+  };
+
+  // ── RENDERER ───────────────────────────────────────────────────
+  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  renderer.setPixelRatio(dpr);
+  renderer.setClearColor(0x000000, 1);
+  renderer.autoClear = false;
+  renderer.domElement.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;';
+  document.body.appendChild(renderer.domElement);
+
+  let W = window.innerWidth, H = window.innerHeight;
+  renderer.setSize(W, H);
+
+  // ── PALETTE TEXTURE ────────────────────────────────────────────
+  const paletteData = new Uint8Array(3 * 4);
+  const palette = new THREE.DataTexture(paletteData, 3, 1, THREE.RGBAFormat);
+  palette.magFilter = palette.minFilter = THREE.LinearFilter;
+  palette.wrapS = palette.wrapT = THREE.ClampToEdgeWrapping;
+
+  function updatePalette(colors) {
+    for (let i = 0; i < colors.length; i++) {
+      const c = new THREE.Color(colors[i]);
+      paletteData[i * 4]     = Math.round(c.r * 255);
+      paletteData[i * 4 + 1] = Math.round(c.g * 255);
+      paletteData[i * 4 + 2] = Math.round(c.b * 255);
+      paletteData[i * 4 + 3] = 255;
+    }
+    palette.needsUpdate = true;
+  }
+  updatePalette(CFG.colors);
+
+  const bgColorVec = new THREE.Vector4(...CFG.bgColor);
+
+  // ── SHARED VERTEX SHADER ──────────────────────────────────────
+  const baseVert = `
+    attribute vec3 position;
+    uniform vec2 px;
+    uniform vec2 boundarySpace;
+    varying vec2 uv;
+    precision highp float;
+    void main(){
+      vec3 pos = position;
+      pos.xy = pos.xy * (1.0 - boundarySpace * 2.0);
+      uv = vec2(0.5) + pos.xy * 0.5;
+      gl_Position = vec4(pos, 1.0);
+    }
+  `;
+
+  // ── FRAGMENT SHADERS ──────────────────────────────────────────
+  const advectFrag = `
+    precision highp float;
+    uniform sampler2D velocity;
+    uniform float dt;
+    uniform bool isBFECC;
+    uniform vec2 fboSize;
+    uniform vec2 px;
+    varying vec2 uv;
+    void main(){
+      vec2 ratio = max(fboSize.x, fboSize.y) / fboSize;
+      if(!isBFECC){
+        gl_FragColor = vec4(texture2D(velocity, uv - texture2D(velocity,uv).xy * dt * ratio).xy, 0., 0.);
+      } else {
+        vec2 vel_old = texture2D(velocity, uv).xy;
+        vec2 spot_old = uv - vel_old * dt * ratio;
+        vec2 vel_new1 = texture2D(velocity, spot_old).xy;
+        vec2 spot_new2 = spot_old + vel_new1 * dt * ratio;
+        vec2 spot_new3 = uv - (spot_new2 - uv) / 2.0;
+        vec2 vel_2 = texture2D(velocity, spot_new3).xy;
+        gl_FragColor = vec4(texture2D(velocity, spot_new3 - vel_2 * dt * ratio).xy, 0., 0.);
+      }
+    }
+  `;
+
+  const viscFrag = `
+    precision highp float;
+    uniform sampler2D velocity;
+    uniform sampler2D velocity_new;
+    uniform float v;
+    uniform vec2 px;
+    uniform float dt;
+    varying vec2 uv;
+    void main(){
+      vec2 old  = texture2D(velocity, uv).xy;
+      vec2 new0 = texture2D(velocity_new, uv + vec2(px.x*2., 0.)).xy;
+      vec2 new1 = texture2D(velocity_new, uv - vec2(px.x*2., 0.)).xy;
+      vec2 new2 = texture2D(velocity_new, uv + vec2(0., px.y*2.)).xy;
+      vec2 new3 = texture2D(velocity_new, uv - vec2(0., px.y*2.)).xy;
+      gl_FragColor = vec4((4.0*old + v*dt*(new0+new1+new2+new3)) / (4.0*(1.0+v*dt)), 0., 0.);
+    }
+  `;
+
+  const divFrag = `
+    precision highp float;
+    uniform sampler2D velocity;
+    uniform float dt;
+    uniform vec2 px;
+    varying vec2 uv;
+    void main(){
+      float x0 = texture2D(velocity, uv - vec2(px.x, 0.)).x;
+      float x1 = texture2D(velocity, uv + vec2(px.x, 0.)).x;
+      float y0 = texture2D(velocity, uv - vec2(0., px.y)).y;
+      float y1 = texture2D(velocity, uv + vec2(0., px.y)).y;
+      gl_FragColor = vec4((x1 - x0 + y1 - y0) * 0.5 / dt);
+    }
+  `;
+
+  const poissonFrag = `
+    precision highp float;
+    uniform sampler2D pressure;
+    uniform sampler2D divergence;
+    uniform vec2 px;
+    varying vec2 uv;
+    void main(){
+      float p0 = texture2D(pressure, uv + vec2(px.x*2., 0.)).r;
+      float p1 = texture2D(pressure, uv - vec2(px.x*2., 0.)).r;
+      float p2 = texture2D(pressure, uv + vec2(0., px.y*2.)).r;
+      float p3 = texture2D(pressure, uv - vec2(0., px.y*2.)).r;
+      gl_FragColor = vec4((p0+p1+p2+p3)/4.0 - texture2D(divergence,uv).r);
+    }
+  `;
+
+  const pressureFrag = `
+    precision highp float;
+    uniform sampler2D pressure;
+    uniform sampler2D velocity;
+    uniform vec2 px;
+    uniform float dt;
+    varying vec2 uv;
+    void main(){
+      float p0 = texture2D(pressure, uv + vec2(px.x, 0.)).r;
+      float p1 = texture2D(pressure, uv - vec2(px.x, 0.)).r;
+      float p2 = texture2D(pressure, uv + vec2(0., px.y)).r;
+      float p3 = texture2D(pressure, uv - vec2(0., px.y)).r;
+      gl_FragColor = vec4(texture2D(velocity,uv).xy - vec2(p0-p1, p2-p3)*0.5*dt, 0., 1.);
+    }
+  `;
+
+  const forceVert = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec2 uv;
+    uniform vec2 center;
+    uniform vec2 scale;
+    uniform vec2 px;
+    varying vec2 vUv;
+    void main(){
+      vec2 pos = position.xy * scale * 2.0 * px + center;
+      vUv = uv;
+      gl_Position = vec4(pos, 0.0, 1.0);
+    }
+  `;
+
+  const forceFrag = `
+    precision highp float;
+    uniform vec2 force;
+    uniform vec2 center;
+    uniform vec2 scale;
+    uniform vec2 px;
+    varying vec2 vUv;
+    void main(){
+      vec2 c = (vUv - 0.5) * 2.0;
+      float d = 1.0 - min(length(c), 1.0);
+      d *= d;
+      gl_FragColor = vec4(force * d, 0., 1.);
+    }
+  `;
+
+  const displayFrag = `
+    precision highp float;
+    uniform sampler2D velocity;
+    uniform sampler2D palette;
+    uniform vec4 bgColor;
+    varying vec2 uv;
+    void main(){
+      float lenv = clamp(length(texture2D(velocity, uv).xy), 0.0, 1.0);
+      vec3 c = texture2D(palette, vec2(lenv, 0.5)).rgb;
+      gl_FragColor = vec4(mix(bgColor.rgb, c, lenv), mix(bgColor.a, 1.0, lenv));
+    }
+  `;
+
+  // ── FBO HELPERS ───────────────────────────────────────────────
+  const fboParams = {
+    type:          /(iPad|iPhone|iPod)/i.test(navigator.userAgent) ? THREE.HalfFloatType : THREE.FloatType,
+    depthBuffer:   false,
+    stencilBuffer: false,
+    minFilter:     THREE.LinearFilter,
+    magFilter:     THREE.LinearFilter,
+    wrapS:         THREE.ClampToEdgeWrapping,
+    wrapT:         THREE.ClampToEdgeWrapping,
+  };
+
+  function createFBO(w, h) {
+    return new THREE.WebGLRenderTarget(w, h, fboParams);
+  }
+
+  // ── RENDER PASS ───────────────────────────────────────────────
+  function RenderPass(vertSrc, fragSrc, uniforms, output) {
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.Camera();
+    this.output = output;
+    const mat = new THREE.RawShaderMaterial({ vertexShader: vertSrc, fragmentShader: fragSrc, uniforms });
+    this.plane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+    this.scene.add(this.plane);
+  }
+  RenderPass.prototype.render = function () {
+    renderer.setRenderTarget(this.output || null);
+    renderer.render(this.scene, this.camera);
+  };
+
+  // ── FLUID SIM ─────────────────────────────────────────────────
+  const fboW = Math.max(1, Math.round(CFG.resolution * W));
+  const fboH = Math.max(1, Math.round(CFG.resolution * H));
+  const cellScale = new THREE.Vector2(1 / fboW, 1 / fboH);
+  const fboSize = new THREE.Vector2(fboW, fboH);
+  const boundarySpace = new THREE.Vector2();
+
+  const fbos = {
+    vel_0:  createFBO(fboW, fboH),
+    vel_1:  createFBO(fboW, fboH),
+    vel_v0: createFBO(fboW, fboH),
+    vel_v1: createFBO(fboW, fboH),
+    div:    createFBO(fboW, fboH),
+    pres_0: createFBO(fboW, fboH),
+    pres_1: createFBO(fboW, fboH),
+  };
+
+  const advUniforms = {
+    boundarySpace: { value: cellScale },
+    px:            { value: cellScale },
+    fboSize:       { value: fboSize },
+    velocity:      { value: fbos.vel_0.texture },
+    dt:            { value: CFG.dt },
+    isBFECC:       { value: CFG.BFECC },
+  };
+  const advPass = new RenderPass(baseVert, advectFrag, advUniforms, fbos.vel_1);
+
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+    -1,-1,0, -1,1,0,  -1,1,0, 1,1,0,  1,1,0, 1,-1,0,  1,-1,0, -1,-1,0
+  ]), 3));
+  const lineSegments = new THREE.LineSegments(lineGeo, new THREE.RawShaderMaterial({
+    vertexShader: `
+      attribute vec3 position; uniform vec2 px; precision highp float; varying vec2 uv;
+      void main(){
+        vec3 pos = position;
+        uv = 0.5 + pos.xy * 0.5;
+        vec2 n = sign(pos.xy);
+        pos.xy = abs(pos.xy) - px * 1.0; pos.xy *= n;
+        gl_Position = vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: advectFrag,
+    uniforms: advUniforms,
+  }));
+  advPass.scene.add(lineSegments);
+
+  const forceUniforms = {
+    px:     { value: cellScale },
+    force:  { value: new THREE.Vector2() },
+    center: { value: new THREE.Vector2() },
+    scale:  { value: new THREE.Vector2(CFG.cursorSize, CFG.cursorSize) },
+  };
+  const forceScene = new THREE.Scene();
+  const forceCamera = new THREE.Camera();
+  const forceMat = new THREE.RawShaderMaterial({
+    vertexShader: forceVert,
+    fragmentShader: forceFrag,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    uniforms: forceUniforms,
+  });
+  const forceMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), forceMat);
+  forceScene.add(forceMesh);
+
+  const viscUniforms = {
+    boundarySpace: { value: boundarySpace },
+    velocity:      { value: fbos.vel_1.texture },
+    velocity_new:  { value: fbos.vel_v0.texture },
+    v:             { value: CFG.viscous },
+    px:            { value: cellScale },
+    dt:            { value: CFG.dt },
+  };
+  const viscPassA = new RenderPass(baseVert, viscFrag, viscUniforms, fbos.vel_v1);
+  const viscPassB = new RenderPass(baseVert, viscFrag, viscUniforms, fbos.vel_v0);
+
+  const divUniforms = {
+    boundarySpace: { value: boundarySpace },
+    velocity:      { value: fbos.vel_v0.texture },
+    px:            { value: cellScale },
+    dt:            { value: CFG.dt },
+  };
+  const divPass = new RenderPass(baseVert, divFrag, divUniforms, fbos.div);
+
+  const poisUniforms = {
+    boundarySpace: { value: boundarySpace },
+    pressure:      { value: fbos.pres_0.texture },
+    divergence:    { value: fbos.div.texture },
+    px:            { value: cellScale },
+  };
+  const poisPassA = new RenderPass(baseVert, poissonFrag, poisUniforms, fbos.pres_1);
+  const poisPassB = new RenderPass(baseVert, poissonFrag, poisUniforms, fbos.pres_0);
+
+  const presUniforms = {
+    boundarySpace: { value: boundarySpace },
+    pressure:      { value: fbos.pres_0.texture },
+    velocity:      { value: fbos.vel_v0.texture },
+    px:            { value: cellScale },
+    dt:            { value: CFG.dt },
+  };
+  const presPass = new RenderPass(baseVert, pressureFrag, presUniforms, fbos.vel_0);
+
+  const displayScene = new THREE.Scene();
+  const displayCamera = new THREE.Camera();
+  const displayMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.RawShaderMaterial({
+      vertexShader: baseVert,
+      fragmentShader: displayFrag,
+      transparent: false,
+      depthWrite: false,
+      uniforms: {
+        velocity:      { value: fbos.vel_0.texture },
+        boundarySpace: { value: new THREE.Vector2() },
+        palette:       { value: palette },
+        bgColor:       { value: bgColorVec },
+      },
+    })
+  );
+  displayScene.add(displayMesh);
+
+  // ── MOUSE ─────────────────────────────────────────────────────
+  const mouse = {
+    coords: new THREE.Vector2(),
+    coordsOld: new THREE.Vector2(),
+    diff: new THREE.Vector2(),
+    hasUserControl: false,
+    isAutoActive: false,
+    lastInteraction: -1e7,
+    takeoverActive: false,
+    takeoverStart: 0,
+    takeoverFrom: new THREE.Vector2(),
+    takeoverTo: new THREE.Vector2(),
+  };
+
+  function onPointerMove(e) {
+    // Ignore pointer interactions over the UI panel
+    if (e.target && e.target.closest && (e.target.closest('#ui-panel') || e.target.closest('#ui-toggle'))) {
+      return;
+    }
+
+    const x = e.touches ? e.touches[0].clientX : e.clientX;
+    const y = e.touches ? e.touches[0].clientY : e.clientY;
+    const nx = (x / W) * 2 - 1;
+    const ny = -((y / H) * 2 - 1);
+
+    mouse.lastInteraction = performance.now();
+
+    if (mouse.isAutoActive && !mouse.hasUserControl && !mouse.takeoverActive) {
+      mouse.takeoverFrom.copy(mouse.coords);
+      mouse.takeoverTo.set(nx, ny);
+      mouse.takeoverStart = performance.now();
+      mouse.takeoverActive = true;
+      mouse.hasUserControl = true;
+      mouse.isAutoActive = false;
+      autoDemo.forceStop();
+      return;
+    }
+
+    mouse.coords.set(nx, ny);
+    mouse.hasUserControl = true;
+    autoDemo.forceStop();
+  }
+
+  window.addEventListener('mousemove', onPointerMove);
+  window.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) onPointerMove(e);
+  }, { passive: true });
+  window.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 1) onPointerMove(e);
+  }, { passive: true });
+
+  function updateMouse() {
+    if (mouse.takeoverActive) {
+      let t = (performance.now() - mouse.takeoverStart) / (1000 * CFG.takeoverDuration);
+      if (t >= 1) {
+        mouse.takeoverActive = false;
+        mouse.coords.copy(mouse.takeoverTo);
+        mouse.coordsOld.copy(mouse.coords);
+        mouse.diff.set(0, 0);
+      } else {
+        t = t * t * (3 - 2 * t);
+        mouse.coords.copy(mouse.takeoverFrom).lerp(mouse.takeoverTo, t);
+      }
+    }
+    mouse.diff.subVectors(mouse.coords, mouse.coordsOld);
+    mouse.coordsOld.copy(mouse.coords);
+    if (!mouse.coordsOld.x && !mouse.coordsOld.y) mouse.diff.set(0, 0);
+    if (mouse.isAutoActive && !mouse.takeoverActive) {
+      mouse.diff.multiplyScalar(CFG.autoIntensity);
+    }
+  }
+
+  // ── AUTO DEMO (wandering cursor) ──────────────────────────────
+  const autoDemo = {
+    enabled: CFG.autoDemo,
+    active: false,
+    current: new THREE.Vector2(),
+    target: new THREE.Vector2(),
+    lastTime: performance.now(),
+    activationTime: 0,
+    speed: CFG.autoSpeed,
+    margin: 0.2,
+    rampMs: CFG.autoRampDuration * 1000,
+    _dir: new THREE.Vector2(),
+
+    pickTarget() {
+      this.target.set(
+        (Math.random() * 2 - 1) * (1 - this.margin),
+        (Math.random() * 2 - 1) * (1 - this.margin)
+      );
+    },
+    forceStop() {
+      this.active = false;
+      mouse.isAutoActive = false;
+    },
+    update() {
+      if (!this.enabled) return;
+      const now = performance.now();
+      if (now - mouse.lastInteraction < CFG.autoResumeDelay) {
+        if (this.active) this.forceStop();
+        return;
+      }
+      if (!this.active) {
+        this.active = true;
+        this.current.copy(mouse.coords);
+        this.lastTime = now;
+        this.activationTime = now;
+      }
+      mouse.isAutoActive = true;
+      mouse.hasUserControl = false;
+
+      const dt = Math.min((now - this.lastTime) / 1000, 0.016);
+      this.lastTime = now;
+
+      this._dir.subVectors(this.target, this.current);
+      const dist = this._dir.length();
+      if (dist < 0.01) {
+        this.pickTarget();
+        return;
+      }
+      this._dir.normalize();
+      let ramp = 1;
+      if (this.rampMs > 0) {
+        const r = Math.min(1, (now - this.activationTime) / this.rampMs);
+        ramp = r * r * (3 - 2 * r);
+      }
+      this.current.addScaledVector(this._dir, Math.min(this.speed * dt * ramp, dist));
+      mouse.coords.set(this.current.x, this.current.y);
+    },
+  };
+  autoDemo.pickTarget();
+
+  // ── FLUID UPDATE ──────────────────────────────────────────────
+  function updateFluid() {
+    if (CFG.isBounce) {
+      boundarySpace.set(0, 0);
+    } else {
+      boundarySpace.copy(cellScale);
+    }
+
+    // Advection
+    advUniforms.dt.value = CFG.dt;
+    advUniforms.isBFECC.value = CFG.BFECC;
+    lineSegments.visible = CFG.isBounce;
+    renderer.setRenderTarget(fbos.vel_1);
+    renderer.render(advPass.scene, advPass.camera);
+
+    // Force splat
+    const fx = mouse.diff.x / 2 * CFG.mouseForce;
+    const fy = mouse.diff.y / 2 * CFG.mouseForce;
+    const sx = CFG.cursorSize * cellScale.x;
+    const sy = CFG.cursorSize * cellScale.y;
+    const cx = Math.min(Math.max(mouse.coords.x, -1 + sx + 2 * cellScale.x), 1 - sx - 2 * cellScale.x);
+    const cy = Math.min(Math.max(mouse.coords.y, -1 + sy + 2 * cellScale.y), 1 - sy - 2 * cellScale.y);
+    forceUniforms.force.value.set(fx, fy);
+    forceUniforms.center.value.set(cx, cy);
+    forceUniforms.scale.value.set(CFG.cursorSize, CFG.cursorSize);
+    renderer.setRenderTarget(fbos.vel_1);
+    renderer.render(forceScene, forceCamera);
+
+    // Viscosity
+    let lastVel = fbos.vel_1;
+    if (CFG.isViscous) {
+      viscUniforms.velocity.value = fbos.vel_1.texture;
+      for (let i = 0; i < CFG.iterationsViscous; i++) {
+        const src = i % 2 === 0 ? fbos.vel_v0 : fbos.vel_v1;
+        const dst = i % 2 === 0 ? fbos.vel_v1 : fbos.vel_v0;
+        viscUniforms.velocity_new.value = src.texture;
+        viscUniforms.v.value = CFG.viscous;
+        viscUniforms.dt.value = CFG.dt;
+        const pass = i % 2 === 0 ? viscPassA : viscPassB;
+        pass.output = dst;
+        renderer.setRenderTarget(dst);
+        renderer.render(pass.scene, pass.camera);
+      }
+      lastVel = CFG.iterationsViscous % 2 === 0 ? fbos.vel_v0 : fbos.vel_v1;
+    }
+
+    // Divergence
+    divUniforms.velocity.value = lastVel.texture;
+    divUniforms.dt.value = CFG.dt;
+    renderer.setRenderTarget(fbos.div);
+    renderer.render(divPass.scene, divPass.camera);
+
+    // Poisson
+    let lastPres = fbos.pres_0;
+    for (let i = 0; i < CFG.iterationsPoisson; i++) {
+      const src = i % 2 === 0 ? fbos.pres_0 : fbos.pres_1;
+      const dst = i % 2 === 0 ? fbos.pres_1 : fbos.pres_0;
+      poisUniforms.pressure.value = src.texture;
+      const pass = i % 2 === 0 ? poisPassA : poisPassB;
+      renderer.setRenderTarget(dst);
+      renderer.render(pass.scene, pass.camera);
+      lastPres = dst;
+    }
+
+    // Pressure gradient subtraction
+    presUniforms.velocity.value = lastVel.texture;
+    presUniforms.pressure.value = lastPres.texture;
+    presUniforms.dt.value = CFG.dt;
+    renderer.setRenderTarget(fbos.vel_0);
+    renderer.render(presPass.scene, presPass.camera);
+  }
+
+  // ── UI CONTROLS BINDING ───────────────────────────────────────
+  const uiPanel = document.getElementById('ui-panel');
+  const uiToggle = document.getElementById('ui-toggle');
+  const uiClose = document.getElementById('ui-close');
+  const speedSlider = document.getElementById('speed-slider');
+  const speedVal = document.getElementById('speed-val');
+
+  const colorInputs = [
+    document.getElementById('color-0'),
+    document.getElementById('color-1'),
+    document.getElementById('color-2'),
+  ];
+  const colorSlots = [
+    document.getElementById('slot-0'),
+    document.getElementById('slot-1'),
+    document.getElementById('slot-2'),
+  ];
+
+  // Open / Close UI
+  uiClose.addEventListener('click', () => {
+    uiPanel.classList.add('closed');
+    uiToggle.classList.remove('hidden');
+  });
+
+  uiToggle.addEventListener('click', () => {
+    uiPanel.classList.remove('closed');
+    uiToggle.classList.add('hidden');
+  });
+
+  // Keyboard shortcut 'H' to toggle UI
+  window.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() === 'h') {
+      const isClosed = uiPanel.classList.contains('closed');
+      if (isClosed) {
+        uiPanel.classList.remove('closed');
+        uiToggle.classList.add('hidden');
+      } else {
+        uiPanel.classList.add('closed');
+        uiToggle.classList.remove('hidden');
+      }
+    }
+  });
+
+  // Color Pickers
+  function setColors(newColors) {
+    CFG.colors = [...newColors];
+    newColors.forEach((hex, idx) => {
+      colorInputs[idx].value = hex;
+      colorSlots[idx].style.background = hex;
+    });
+    updatePalette(CFG.colors);
+  }
+
+  colorInputs.forEach((input, idx) => {
+    input.addEventListener('input', (e) => {
+      const hex = e.target.value;
+      CFG.colors[idx] = hex;
+      colorSlots[idx].style.background = hex;
+      updatePalette(CFG.colors);
+    });
+  });
+
+  // Color Presets
+  document.querySelectorAll('.preset-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cols = btn.dataset.colors.split(',');
+      setColors(cols);
+    });
+  });
+
+  // Smooth Speed Slider
+  speedSlider.addEventListener('input', (e) => {
+    speedState.target = parseFloat(e.target.value);
+    speedVal.textContent = speedState.target.toFixed(2) + '×';
+  });
+
+  // ── RESIZE ────────────────────────────────────────────────────
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    renderer.setSize(W, H);
+    const nw = Math.max(1, Math.round(CFG.resolution * W));
+    const nh = Math.max(1, Math.round(CFG.resolution * H));
+    cellScale.set(1 / nw, 1 / nh);
+    fboSize.set(nw, nh);
+    for (const key of Object.keys(fbos)) {
+      fbos[key].setSize(nw, nh);
+    }
+  }
+  window.addEventListener('resize', resize);
+
+  // ── RENDER LOOP ───────────────────────────────────────────────
+  function frame() {
+    requestAnimationFrame(frame);
+
+    // Smoothly damp speed transitions so fluid physics never jump
+    speedState.current += (speedState.target - speedState.current) * 0.08;
+    CFG.dt = BASE_DT * speedState.current;
+    autoDemo.speed = BASE_AUTO_SPEED * speedState.current;
+
+    autoDemo.update();
+    updateMouse();
+    updateFluid();
+
+    renderer.setRenderTarget(null);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, W, H);
+    renderer.render(displayScene, displayCamera);
+  }
+  requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>
